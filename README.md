@@ -1,70 +1,54 @@
 # Stock Pulse — K 线行情与持仓助手
 
-![Version](https://img.shields.io/badge/version-1.4.0-4fc3f7)
+![Version](https://img.shields.io/badge/version-1.5.0-4fc3f7)
 ![Chrome](https://img.shields.io/badge/Chrome-%E2%89%A5114-4285F4)
 ![Manifest](https://img.shields.io/badge/Manifest-V3-34A853)
 
-**把市场信息，放在手边。**
+Stock Pulse 是一款 Chrome 侧边栏工具。浏览网页时即可查看 A 股、港股、美股、全球指数和 BTC / ETH，管理自选股，记录个人交易，核对实际持仓收益，并连接自选 AI 模型辅助研究。
 
-Stock Pulse 是一款浏览器侧边栏行情与持仓工具，支持 A 股、港股、美股、全球指数及 BTC/ETH。无需离开当前网页，即可查看走势、管理自选股、记录交易、比较实际收益，并连接自选 AI 模型辅助研究。
+## 安装与更新
+
+- [Chrome Web Store](https://chromewebstore.google.com/detail/cgibhfcnjohepmllgndmedjbbmfdjlbe) 提供正式安装入口。
+- [GitHub v1.5.0](https://github.com/LeeXN/stock-pulse/releases/tag/v1.5.0) 提供发布说明及解压安装包。解压后，在 `chrome://extensions/` 中开启开发者模式并选择「加载已解压的扩展程序」。[安装与升级步骤](docs/INSTALLATION.md)
+- [v1.5.0 更新说明](RELEASE_NOTES_v1.5.0.md) · [历史版本](CHANGELOG.md) · [构建与发布](docs/RELEASING.md)
 
 ## 主要功能
 
 | 模块 | 功能 |
 | --- | --- |
-| 行情与技术指标 | 个股分时、日 K、周 K、月 K、年 K；MA5/10/20、BOLL、MACD、KDJ、成交量及买卖点标记；分时均价线与昨收参考线 |
-| 历史走势 | 拖动或点击按钮加载更早数据，保持当前日期位置与缩放；周、月、年周期带年份；历史范围取决于数据源 |
-| 全球市场 | 自定义顶部指数与币种，点击进入“市场”分组查看主图；支持日、周、月、年周期，市场分组暂不提供分时 |
-| 多标的概览 | 最新价、涨跌幅、成交量与 30 日迷你走势；独立滚动与排序；市场区可收起为一行，图表可单独收起，让列表展示更多标的 |
-| 自选股 | 搜索名称与代码、部分 Web3 合约地址查询、分组管理、批量文本添加、截图 OCR 辅助识别及右键快捷加入 |
-| 持仓与交易 | 买入、卖出、成交时间、手续费、印花税；自动计算均价、市值、当日盈亏与累计盈亏；每只持仓展示今日涨跌幅并支持排序 |
-| 收益对比 | 根据实际买卖记录与费用计算持仓收益，也可切换为标的价格表现；多标的显示、隐藏与高亮 |
-| 批量导入 | CSV、TSV、券商复制文本及截图 OCR；导入前预览、修改、校验和去重；整批校验后写入，避免部分导入 |
-| AI 分析 | 基本面速读、技术面解读、风险与机会三个内置 Skill；支持补充关注点、自定义 Skill 及导入导出 |
-| 个性化与备份 | 暗色/亮色、自定义强调色、交易所/本地/自定义时区、CNY/HKD/USD 汇总、本地数据备份与恢复 |
+| 行情与 K 线 | 个股分时、日 K、周 K、月 K、年 K，支持均线、BOLL、MACD、KDJ、成交量、均价线及交易标记。拖动或点击按钮可以加载更早的历史。 |
+| 全球市场 | 自定义指数与币种，点击查看走势。市场栏与主图可独立收起，多标的列表展示最新价、涨跌幅和 30 日迷你走势。 |
+| 自选股与预警 | 支持分组、名称或代码搜索、批量添加和右键快捷加入。侧边栏或独立窗口打开时，按刷新到的价格或涨跌幅触发提醒并记录。 |
+| 持仓与清仓复盘 | 记录买卖、费用、现金分红、拆股和送转，按账户标签筛选。查看成本、市值、累计盈亏和清仓胜率。 |
+| 收益对比 | 按实际交易和分红计算持仓累计收益，也可查看标的价格表现。可叠加市场基准，单独显示、隐藏或高亮各条曲线。 |
+| 批量导入与 OCR | 支持 CSV、TSV、券商复制文本或配置视觉模型后使用截图识别。交易可在导入前预览、修改、校验和去重。 |
+| AI 分析 | 内置基本面速读、技术面解读、风险与机会，支持自定义 Skill。分析可流式显示和停止，支持 Markdown、追问和按标的保留本地历史。 |
+| 个性化与备份 | 支持暗色及亮色主题、多时区、CNY / HKD / USD 汇总、`Alt+P` 持仓脱敏和本地 JSON 备份。 |
 
-### 多市场与多数据源
+境内外股票可分别选择实时报价和 K 线数据源。指数按点位显示，股票使用对应货币，数字资产涨跌幅采用近 24 小时口径。行情可用性与历史范围取决于数据源和网络。
 
-实时报价与图表数据源可独立选择，海外股票可单独配置。支持腾讯、东方财富、新浪、Tushare、聚合数据及加密资产数据源。
-
-指数显示点位，海外股票显示对应货币单位。BTC/ETH 的涨跌幅采用近 24 小时口径；股票持仓展示当日涨跌幅。数据缺失或请求失败时提供明确提示，已有图表缓存可继续查看。
-
-### AI Skills 与 OCR
-
-AI 分析使用用户配置的模型服务，支持 OpenAI 兼容接口，以及 DeepSeek、通义千问、月之暗面、OpenRouter、Gemini 等预设。内置 Skill 结合可用的行情、历史走势、财务、公告与资金流信息整理分析，也支持用户自定义内容。
-
-OCR 需要支持图片输入的视觉模型，可辅助识别自选代码和交易文本，识别结果可在写入前核对、修改。AI 与 OCR 的可用性和费用取决于用户选择的服务商。
+AI 与 OCR 使用用户配置的服务。内置预设支持 OpenAI 兼容接口，以及 DeepSeek、通义千问、月之暗面、OpenRouter、Gemini 等服务。OCR 需要支持图片输入的模型，识别结果可在写入前核对。
 
 ## 界面展示
 
-以下为 v1.4.0 实际扩展界面，使用虚构演示行情、持仓和交易数据；AI 页面中的内容为已标注的示例。
+以下为 v1.5.0 扩展的实际界面，行情与交易为样例数据，AI 回复来自本地测试服务。
 
-### 全球行情
+![全球指数与市场图表](docs/marketing/v1.5.0/screenshots/01-global-markets.png)
 
-![全球指数与市场图表](docs/marketing/v1.4.0/screenshots/01-global-markets.png)
-
-| 更早历史与跨年查看 | 收起图表，展示更多标的 |
+| 持仓与交易记录 | 收益与市场基准 |
 | --- | --- |
-| ![历史加载与带年份的日期](docs/marketing/v1.4.0/screenshots/02-history-and-focus.png) | ![展开后的多标的列表](docs/marketing/v1.4.0/screenshots/08-expanded-list.png) |
+| ![持仓、账户标签与交易记录](docs/marketing/v1.5.0/screenshots/02-portfolio.png) | ![实际收益与市场基准](docs/marketing/v1.5.0/screenshots/03-benchmark.png) |
 
-| 今日涨跌与持仓盈亏 | 实际持仓收益对比 |
+| 价格与涨跌幅预警 | AI 流式解读与追问 |
 | --- | --- |
-| ![持仓与今日涨跌幅](docs/marketing/v1.4.0/screenshots/03-portfolio-daily-change.png) | ![按交易与费用计算收益](docs/marketing/v1.4.0/screenshots/04-return-comparison.png) |
+| ![预警规则与触发历史](docs/marketing/v1.5.0/screenshots/04-price-alerts.png) | ![AI 分析与 Markdown](docs/marketing/v1.5.0/screenshots/05-ai-research.png) |
 
-| 分组自选股 | 交易流水导入预览 |
-| --- | --- |
-| ![多市场分组自选股](docs/marketing/v1.4.0/screenshots/06-watchlist.png) | ![交易导入前核对与修改](docs/marketing/v1.4.0/screenshots/07-import-preview.png) |
-
-### AI 辅助研究
-
-![三个内置分析 Skill 与补充指令](docs/marketing/v1.4.0/screenshots/05-ai-skills.png)
+[商店原图与上传顺序](docs/marketing/v1.5.0/README.md)
 
 ## 数据与隐私
 
-- 自选股、持仓、交易记录、设置和 Skill 保存在浏览器本地。
-- 查询行情时，向数据源发送标的代码等必要请求信息。
-- 主动运行 AI 或 OCR 时，相关分析上下文或截图会发送给用户配置的模型服务商。
-- API Key 和 Token 仅在调用对应服务时发送给所选服务商；数据备份默认不包含这些凭证。
-- 插件不设置作者自有的数据收集服务器，不出售用户数据。详细说明见 [隐私政策](privacy.html)。
+- 浏览器本地保存自选、持仓、交易、预警、AI 历史、设置和 Skill。工具栏隐私按钮可隐藏界面上的持仓金额、数量及交易备注。
+- 行情源会收到标的代码等查询信息。主动运行 AI 或 OCR 时，分析上下文或图片会发送给用户配置的模型服务。
+- JSON 备份默认去除 API Key 和 Token，仍包含交易与对话等本地数据。 [隐私政策](privacy.html)
 
-本项目用于信息查看与个人研究，不构成投资建议或收益承诺。免费行情接口可能受到网络、频率限制和服务可用性影响，AI/OCR 结果需要自行核对。
+本项目用于信息查看与个人研究。

@@ -32,13 +32,12 @@
 
 <div class="lang-section zh">
   <h1>隐私权政策 — Stock Pulse K线行情助手</h1>
-  <p class="update-info">最后更新 / Last updated：2026年6月12日</p>
+  <p class="update-info">最后更新于 2026 年 11 月 30 日</p>
 
   <p>Stock Pulse（"我们"）非常重视您的隐私保护。本隐私权政策旨在说明 Stock Pulse 浏览器插件如何处理用户数据。请在使用前仔细阅读。</p>
 
   <h2>一、数据收集与处理（本地）</h2>
-  <p>Stock Pulse 是一款本地优先的数据查看工具，除非您主动调用行情、AI 或 OCR 服务，否则不会上传、收集或传输数据。</p>
-  <p>以下数据仅存储在您的本地设备（Chrome 浏览器存储）中：</p>
+  <p>Stock Pulse 在 Chrome 本地存储中保存应用数据。行情查询和定时刷新会请求行情源。您使用 AI 或 OCR 时，扩展会请求您配置的模型服务。</p>
 
   <h3>1.1 用户设置数据</h3>
   <ul>
@@ -47,9 +46,11 @@
     <li><strong>主题与界面配色</strong></li>
     <li><strong>刷新间隔</strong>（分钟）</li>
     <li><strong>自选股列表</strong>（股票代码、名称、市场、自选分组）</li>
-    <li><strong>持仓数据</strong>（股票代码、买入价、持仓数量、备注）</li>
+    <li><strong>持仓与交易</strong>（标的、成交价、数量、费用、备注和账户标签）</li>
     <li><strong>股票分组</strong>（自定义分组名称和成员）</li>
     <li><strong>行情指数选择</strong>（如上证指数、深证成指等）</li>
+    <li><strong>行情预警</strong>（阈值、频率和触发记录）</li>
+    <li><strong>AI 历史</strong>（按标的保存分析上下文、用户输入和模型回复）</li>
   </ul>
 
   <h3>1.2 用户可选配置的第三方 API 密钥（仅在您主动填写时存储）</h3>
@@ -60,27 +61,29 @@
     <li><strong>Tushare Pro Token</strong>：专业金融数据接口凭证</li>
     <li><strong>聚合数据 Key</strong>：Juhe API 凭证</li>
   </ul>
-  <p>上述密钥由用户自愿提供，存储于浏览器本地存储中，我们不会获取、访问或传输这些密钥内容。</p>
+  <p>您可以选择提供凭证。扩展在浏览器本地保存凭证，并在调用相应的服务商时用它验证请求。模型请求使用自设 CORS 代理时，代理也会收到凭证。</p>
 
   <h2>二、数据收集与处理（网络请求）</h2>
 
   <h3>2.1 实时行情数据</h3>
-  <p>为向您提供股票行情功能，插件会在您使用时向后述公开金融数据源发起请求（仅在您主动操作时触发，不含任何个人身份信息）：</p>
+  <p>查询或定时刷新行情、角标和预警时，扩展会向相应行情源发送标的代码、搜索词、时间范围等必要参数。需要凭证的接口也会收到相应凭证。</p>
   <ul>
     <li><strong>腾讯行情</strong>：qt.gtimg.cn（A股/港股实时报价）</li>
     <li><strong>东方财富</strong>：push2.eastmoney.com、push2his.eastmoney.com、searchapi.eastmoney.com、datacenter.eastmoney.com、np-anotice-stock.eastmoney.com（行情、K线、财务、公告数据）</li>
     <li><strong>新浪财经</strong>：hq.sinajs.cn、quotes.sina.cn、stock.finance.sina.com.cn（行情数据）</li>
     <li><strong>聚合数据</strong>：web.juhe.cn（附加数据服务）</li>
     <li><strong>Tushare Pro</strong>：api.tushare.pro（专业金融数据，需用户自备Token）</li>
+    <li><strong>Binance 和 DexScreener</strong>提供加密资产行情</li>
+    <li><strong>Frankfurter</strong>提供币种换算汇率</li>
   </ul>
 
   <h3>2.2 AI 分析功能（LLM 调用）</h3>
   <p>当您使用 AI 分析功能（如财报解读、技术面分析、风险评估）时：</p>
   <ul>
-    <li>插件会将您的<strong>投资相关问题</strong>（不含账户信息）发送至您配置的 LLM 提供商</li>
+    <li>扩展会将选定标的及其行情、可用的财务与公告数据、您的输入及相关对话发送给配置的模型服务，供生成回复</li>
     <li>支持通过用户自备的 <strong>CORS 代理</strong>转发请求</li>
     <li>支持的 LLM 提供商：OpenAI、DeepSeek、阿里云通义千问、Moonshot AI（月之暗面）、OpenRouter、Google Gemini</li>
-    <li>您的请求内容仅用于生成回复，不用于模型训练</li>
+    <li>模型服务对请求的保留和使用依其条款、隐私政策和您的账户设置而定</li>
     <li>使用 OCR 时，上传的截图会直接发送到您配置的 LLM 视觉服务商；截图可能包含股票、账户或资产信息，请仅上传您愿意交给该服务商处理的图片</li>
   </ul>
 
@@ -88,15 +91,14 @@
   <p>以下是插件申请的 Chrome 扩展权限及其用途：</p>
   <ul>
     <li><strong>storage</strong>：存储用户自选股、持仓、设置等本地数据</li>
-    <li><strong>alarms</strong>：定时任务（定时刷新行情角标、保活服务）</li>
+    <li><strong>alarms</strong> 用于定时刷新行情角标</li>
     <li><strong>sidePanel</strong>：在浏览器侧边栏展示行情面板</li>
     <li><strong>contextMenus</strong>：右键菜单功能（选中股票代码时显示"加入Stock Pulse自选股"和"在东方财富查看"）</li>
-    <li><strong>host_permissions</strong>：访问上述金融数据源和 LLM API 端点的权限，仅在您主动操作时触发</li>
+    <li><strong>host_permissions</strong> 用于访问上述金融数据源和模型服务</li>
   </ul>
 
   <h2>四、数据共享</h2>
-  <p>我们<strong>不会</strong>主动向任何第三方共享、出售或传输您的个人数据或设置数据。您在本插件中配置的 API 密钥仅存储于本地，并仅在您调用对应服务时直接发送给您选择的服务商。</p>
-  <p>插件中指向外部金融数据源和 LLM 提供商的所有请求，均为您与相应服务提供商之间的直接交互，受各提供商的隐私政策约束。</p>
+  <p>扩展作者没有运行数据收集服务器，也不出售用户数据。上文所述网络请求由扩展发往相应的数据源、模型服务或您选择的代理，并受各方隐私政策约束。</p>
 
   <h2>五、数据安全</h2>
   <p>所有本地存储数据受 Chrome 浏览器的安全机制保护。我们建议您：</p>
@@ -108,7 +110,8 @@
   <h2>六、用户权利</h2>
   <p>您可以随时通过以下方式管理或删除您的数据：</p>
   <ul>
-    <li><strong>导出数据</strong>：插件内置"导出数据"功能，可将所有本地数据导出为 JSON 文件</li>
+    <li><strong>导出数据</strong>可保存 JSON 备份。备份包含持仓和 AI 对话等数据，默认去除 API 凭证</li>
+    <li><strong>历史管理</strong>可按标的清除 AI 对话，也可清空预警触发记录</li>
     <li><strong>删除数据</strong>：在插件设置中清除数据，或通过 Chrome 扩展管理页面卸载插件（会清除该插件的所有本地存储）</li>
     <li><strong>重置设置</strong>：可在设置中恢复默认配置</li>
   </ul>
@@ -128,13 +131,12 @@
 
 <div class="lang-section en">
   <h1>Privacy Policy — Stock Pulse K-Line Market Assistant</h1>
-  <p class="update-info">Last updated: June 12, 2026</p>
+  <p class="update-info">Updated November 30, 2026</p>
 
   <p>Stock Pulse ("we", "us", or "our") is committed to protecting your privacy. This Privacy Policy explains how the Stock Pulse browser extension handles user data. Please read it carefully before using the extension.</p>
 
   <h2>1. Data Collection and Processing (Local)</h2>
-  <p>Stock Pulse is a local-first market data viewer. It does not upload data unless you actively invoke a market, AI, or OCR service.</p>
-  <p>The following data is stored exclusively on your local device (Chrome browser storage):</p>
+  <p>Stock Pulse stores app data in Chrome's local extension storage. It contacts market data providers for lookups and scheduled refreshes. It contacts your configured model provider when you use AI analysis or OCR.</p>
 
   <h3>1.1 User Settings</h3>
   <ul>
@@ -143,9 +145,11 @@
     <li><strong>Theme and UI color scheme</strong></li>
     <li><strong>Refresh interval</strong> (in minutes)</li>
     <li><strong>Watchlist</strong> (stock code, name, market, custom groups)</li>
-    <li><strong>Portfolio holdings</strong> (stock code, purchase price, quantity, notes)</li>
+    <li><strong>Holdings and transactions</strong> (instrument, execution price, quantity, fees, notes and account labels)</li>
     <li><strong>Stock groups</strong> (custom group names and members)</li>
     <li><strong>Market index selection</strong> (e.g., SSE Composite, SZSE Component)</li>
+    <li><strong>Market alerts</strong> (thresholds, frequency and trigger history)</li>
+    <li><strong>AI history</strong> (analysis context, user input and model replies, stored by instrument)</li>
   </ul>
 
   <h3>1.2 Third-Party API Keys (only stored when you voluntarily provide them)</h3>
@@ -156,27 +160,29 @@
     <li><strong>Tushare Pro Token</strong>: professional financial data API credential</li>
     <li><strong>Juhe API Key</strong>: Juhe data service credential</li>
   </ul>
-  <p>These keys are provided voluntarily by you and stored in the browser's local storage. We do not have access to, or control over, these credentials.</p>
+  <p>Credentials are optional. The extension stores them locally and uses them to authenticate requests to the corresponding provider. If you configure a CORS proxy, that proxy also receives the model credentials.</p>
 
   <h2>2. Data Collection and Processing (Network Requests)</h2>
 
   <h3>2.1 Real-Time Market Data</h3>
-  <p>To provide stock market data, the extension makes requests to the following public financial data sources when you actively use the relevant features (no personal information is included):</p>
+  <p>Lookups and scheduled refreshes for quotes, badges and alerts send instrument codes, search terms, time ranges and other required parameters to the relevant market data provider. Services that require credentials also receive those credentials.</p>
   <ul>
     <li><strong>Tencent Finance</strong>: qt.gtimg.cn (A-share / HK-stock real-time quotes)</li>
     <li><strong>East Money</strong>: push2.eastmoney.com, push2his.eastmoney.com, searchapi.eastmoney.com, datacenter.eastmoney.com, np-anotice-stock.eastmoney.com (quotes, K-lines, financials, announcements)</li>
     <li><strong>Sina Finance</strong>: hq.sinajs.cn, quotes.sina.cn, stock.finance.sina.com.cn (market data)</li>
     <li><strong>Juhe Data</strong>: web.juhe.cn (supplementary data services)</li>
     <li><strong>Tushare Pro</strong>: api.tushare.pro (professional financial data, requires user-provided token)</li>
+    <li><strong>Binance and DexScreener</strong> provide crypto market data</li>
+    <li><strong>Frankfurter</strong> provides currency exchange rates</li>
   </ul>
 
   <h3>2.2 AI Analysis Features (LLM Calls)</h3>
   <p>When you use AI analysis features (such as earnings report interpretation, technical analysis, or risk assessment):</p>
   <ul>
-    <li>The extension sends your <strong>investment-related questions</strong> (without any account information) to the LLM provider you configure</li>
+    <li>The extension sends the selected instrument, market data, available financial or announcement data, your input and related conversation to your configured provider to generate a reply</li>
     <li>Requests may be forwarded through a <strong>user-provided CORS proxy</strong></li>
     <li>Supported LLM providers: OpenAI, DeepSeek, Alibaba Tongyi Qianwen, Moonshot AI, OpenRouter, Google Gemini</li>
-    <li>Your request content is used solely for generating responses and is not used for model training</li>
+    <li>How the model provider retains and uses requests depends on its terms, privacy policy and your account settings</li>
     <li>When OCR is used, the uploaded screenshot is sent directly to your configured LLM vision provider; it may contain stock, account, or asset information</li>
   </ul>
 
@@ -184,15 +190,14 @@
   <p>The following Chrome extension permissions are requested and their purposes:</p>
   <ul>
     <li><strong>storage</strong>: storing watchlist, portfolio, and settings locally</li>
-    <li><strong>alarms</strong>: scheduled tasks (periodic badge refresh, service keep-alive)</li>
+    <li><strong>alarms</strong> schedules market badge updates</li>
     <li><strong>sidePanel</strong>: displaying the market panel in the browser's side panel</li>
     <li><strong>contextMenus</strong>: right-click menu items ("Add to Stock Pulse Watchlist" and "View on East Money" when selecting stock codes)</li>
-    <li><strong>host_permissions</strong>: permission to access the financial data sources and LLM API endpoints listed above — requests are only made when you actively use features that require them</li>
+    <li><strong>host_permissions</strong> lets the extension reach the market data sources and model endpoints listed above</li>
   </ul>
 
   <h2>4. Data Sharing</h2>
-  <p>We do <strong>not</strong> share, sell, or transfer your personal data or settings to any third party. API keys configured within the extension are stored locally and are sent directly to your selected provider only when you invoke that provider.</p>
-  <p>All requests to external financial data sources and LLM providers are direct interactions between you and the respective service providers, governed by their own privacy policies.</p>
+  <p>The extension author operates no data collection server and does not sell user data. The extension sends the requests described above to the applicable market data source, model service or proxy. Their respective privacy policies govern those requests.</p>
 
   <h2>5. Data Security</h2>
   <p>All local storage is protected by Chrome's security mechanisms. We recommend that you:</p>
@@ -204,7 +209,8 @@
   <h2>6. Your Rights</h2>
   <p>You can manage or delete your data at any time:</p>
   <ul>
-    <li><strong>Export data</strong>: the extension has a built-in "Export Data" feature to export all local data as a JSON file</li>
+    <li><strong>Export data</strong> saves a JSON backup that includes holdings and conversations. It omits API credentials by default</li>
+    <li><strong>Manage history</strong> clears AI conversations for a selected instrument or clears alert trigger records</li>
     <li><strong>Delete data</strong>: clear data in the extension settings, or uninstall the extension via Chrome's extension management page (this removes all local storage for the extension)</li>
     <li><strong>Reset settings</strong>: restore default configuration in settings</li>
   </ul>

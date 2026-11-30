@@ -2,8 +2,8 @@
   "manifest_version": 3,
   "name": "Stock Pulse - K线行情助手",
   "short_name": "Stock Pulse",
-  "version": "1.4.0",
-  "description": "浏览器侧边栏行情与持仓助手，支持全球指数与 BTC/ETH K 线、多市场股票、自选分组、交易流水、AI 分析和视觉 OCR",
+  "version": "1.5.0",
+  "description": "在 Chrome 侧边栏查看多市场 K 线、管理自选与交易，设置行情预警、比较持仓收益，并用自选 AI 模型辅助研究。",
   "minimum_chrome_version": "114",
   "permissions": [
     "storage",

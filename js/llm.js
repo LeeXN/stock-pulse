@@ -62,7 +62,7 @@ const LLM = {
    * @returns Promise<{content: string}>
    */
   async chat(opts) {
-    const { system, user, images, model, temperature, maxTokens } = opts || {};
+    const { system, user, messages: customMessages, images, model, temperature, maxTokens } = opts || {};
     const hasImages = images && images.length;
     const useModel = model ||
       (hasImages ? this._settings.llmVisionModel : this._settings.llmModel);
@@ -71,19 +71,26 @@ const LLM = {
     }
     if (!useModel) throw new Error('未配置模型名' + (hasImages ? '（视觉模型）' : ''));
 
-    let userContent;
-    if (hasImages) {
-      userContent = [{ type: 'text', text: user || '' }];
-      for (const img of images) {
-        userContent.push({ type: 'image_url', image_url: { url: img } });
+    let messages;
+    if (Array.isArray(customMessages) && customMessages.length) {
+      messages = customMessages.slice();
+      if (system && !messages.some(m => m.role === 'system')) {
+        messages.unshift({ role: 'system', content: system });
       }
     } else {
-      userContent = user || '';
+      let userContent;
+      if (hasImages) {
+        userContent = [{ type: 'text', text: user || '' }];
+        for (const img of images) {
+          userContent.push({ type: 'image_url', image_url: { url: img } });
+        }
+      } else {
+        userContent = user || '';
+      }
+      messages = [];
+      if (system) messages.push({ role: 'system', content: system });
+      messages.push({ role: 'user', content: userContent });
     }
-
-    const messages = [];
-    if (system) messages.push({ role: 'system', content: system });
-    messages.push({ role: 'user', content: userContent });
 
     const result = await chrome.runtime.sendMessage({
       type: 'sp:llm-chat',
@@ -99,6 +106,118 @@ const LLM = {
     });
     if (result && result.error) throw new Error(result.error);
     return result;
+  },
+
+  /**
+   * 流式对话（支持多轮 messages 与中断）
+   * @param {Object} opts - { system, user, messages, model, temperature, maxTokens }
+   * @param {Object} handlers - { onChunk(delta, fullContent), onReasoning(delta, fullReasoning) }
+   * @returns {{ promise: Promise<{content, reasoning, usage, aborted}>, abort: Function }}
+   */
+  chatStream(opts, handlers = {}) {
+    const { system, user, messages: customMessages, model, temperature, maxTokens } = opts || {};
+    const useModel = model || this._settings.llmModel;
+    if (!useModel) {
+      return {
+        promise: Promise.reject(new Error('未配置模型名')),
+        abort: () => {}
+      };
+    }
+
+    let messages;
+    if (Array.isArray(customMessages) && customMessages.length) {
+      messages = customMessages.slice();
+      if (system && !messages.some(m => m.role === 'system')) {
+        messages.unshift({ role: 'system', content: system });
+      }
+    } else {
+      messages = [];
+      if (system) messages.push({ role: 'system', content: system });
+      messages.push({ role: 'user', content: user || '' });
+    }
+
+    // 非扩展环境或无 connect 时优雅回退到一次性 chat
+    if (typeof chrome === 'undefined' || !chrome.runtime || typeof chrome.runtime.connect !== 'function') {
+      return {
+        promise: this.chat({ messages, model: useModel, temperature, maxTokens }).then(res => {
+          const content = (res && res.content) || '';
+          if (content && handlers.onChunk) handlers.onChunk(content, content);
+          return { content, reasoning: '', usage: res && res.usage || null, aborted: false };
+        }),
+        abort: () => {}
+      };
+    }
+
+    let abort = () => {};
+    const promise = new Promise((resolve, reject) => {
+      const port = chrome.runtime.connect({ name: 'sp:llm-stream' });
+      let settled = false;
+      let keepAlive;
+      let content = '';
+      let reasoning = '';
+
+      const finish = (fn, val) => {
+        if (settled) return;
+        settled = true;
+        clearInterval(keepAlive);
+        try { port.disconnect(); } catch (_) {}
+        fn(val);
+      };
+
+      port.onMessage.addListener(msg => {
+        if (!msg || settled) return;
+        if (msg.type === 'chunk') {
+          content += msg.delta || '';
+          if (handlers.onChunk) handlers.onChunk(msg.delta || '', content);
+        } else if (msg.type === 'reasoning') {
+          reasoning += msg.delta || '';
+          if (handlers.onReasoning) handlers.onReasoning(msg.delta || '', reasoning);
+        } else if (msg.type === 'done') {
+          finish(resolve, { content, reasoning, usage: msg.usage || null, aborted: false });
+        } else if (msg.type === 'aborted') {
+          finish(resolve, { content, reasoning, usage: null, aborted: true });
+        } else if (msg.type === 'error') {
+          finish(reject, new Error(msg.error || 'LLM 流式请求失败'));
+        }
+      });
+
+      port.onDisconnect.addListener(() => {
+        if (!settled) {
+          const detail = chrome.runtime.lastError?.message;
+          finish(reject, new Error('模型连接已断开，请重试' + (detail ? '：' + detail : '')));
+        }
+      });
+
+      abort = () => {
+        if (settled) return;
+        try { port.postMessage({ type: 'abort' }); } catch (_) {}
+        finish(resolve, { content, reasoning, usage: null, aborted: true });
+      };
+
+      try {
+        port.postMessage({
+          type: 'start',
+          payload: {
+            baseUrl: this._settings.llmBaseUrl,
+            apiKey: this._settings.llmApiKey,
+            model: useModel,
+            messages,
+            temperature,
+            maxTokens: maxTokens || this._settings.llmMaxTokens || 4096,
+            corsProxy: this._settings.corsProxy || ''
+          }
+        });
+        // Chrome 114+ resets worker idle time when a port receives a message.
+        if (!settled) keepAlive = setInterval(() => {
+          try { port.postMessage({ type: 'ping' }); }
+          catch (err) { finish(reject, err); }
+        }, 20000);
+      } catch (err) {
+        finish(reject, err);
+      }
+    });
+
+    return { promise, abort: () => abort() };
   },
 
   /**

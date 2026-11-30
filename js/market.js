@@ -17,6 +17,7 @@ const MarketAPI = {
   MARKETS: {
     'A 股': [
       { secid: '1.000001',  code: '000001', name: '上证指数', market: 'SH' },
+      { secid: '1.000300',  code: '000300', name: '沪深300',  market: 'SH' },
       { secid: '0.399001',  code: '399001', name: '深证成指', market: 'SZ' },
       { secid: '0.399006',  code: '399006', name: '创业板指', market: 'SZ' }
     ],

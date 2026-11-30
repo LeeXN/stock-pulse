@@ -30,6 +30,8 @@ const ChartManager = {
   _historyFrom: null,
   _historyInputUntil: 0,
   _rendering: false,
+  _markerTrades: [],
+  _hideTradeAmounts: false,
 
   // MA颜色
   MA_COLORS: {
@@ -326,7 +328,8 @@ const ChartManager = {
     this._renderKlineLegend();
 
     // Trade markers
-    if (trades.length > 0) this._renderTradeMarkers(trades);
+    this._markerTrades = trades;
+    this._renderTradeMarkers();
 
     this._restoreOrFit(!!options.preserveRange, shiftedRange);
     this._historyFrom = this.chart.timeScale().getVisibleLogicalRange()?.from ?? null;
@@ -532,21 +535,47 @@ const ChartManager = {
     this.maSeries[period] = series;
   },
 
-  _renderTradeMarkers(trades) {
-    if (!this.candleSeries) return;
-    const markers = trades
+  setTradeMarkerPrivacy(hidden) {
+    if (this._hideTradeAmounts === hidden) return;
+    this._hideTradeAmounts = hidden;
+    this._renderTradeMarkers();
+  },
+
+  _renderTradeMarkers() {
+    if (!this.candleSeries || !this._markerTrades.length) return;
+    const markers = this._markerTrades
       .filter(t => t.date)
-      .map(t => ({
-        time: t.date,
-        position: t.direction === 'buy' ? 'belowBar' : 'aboveBar',
-        color: t.direction === 'buy' ? '#ef5350' : '#26a69a',
-        shape: t.direction === 'buy' ? 'arrowUp' : 'arrowDown',
-        text: `${t.direction === 'buy' ? '买' : '卖'} ${t.quantity}股@${t.price}`
-      }))
-      .sort((a, b) => a.time < b.time ? -1 : 1);
-    if (markers.length) {
-      this.candleSeries.setMarkers(markers);
-    }
+      .map(t => {
+        if (t.direction === 'dividend') {
+          return {
+            time: t.date,
+            position: 'belowBar',
+            color: '#f0b90b',
+            shape: 'circle',
+            text: this._hideTradeAmounts ? '息' : `息 ${(Number(t.price) * (Number(t.quantity) || 1)).toFixed(2)}`
+          };
+        }
+        if (t.direction === 'split') {
+          return {
+            time: t.date,
+            position: 'aboveBar',
+            color: '#4fc3f7',
+            shape: 'circle',
+            text: `拆 ${t.quantity}x`
+          };
+        }
+        const buy = t.direction === 'buy';
+        const label = buy ? '买' : '卖';
+        return {
+          time: t.date,
+          position: buy ? 'belowBar' : 'aboveBar',
+          color: buy ? '#ef5350' : '#26a69a',
+          shape: buy ? 'arrowUp' : 'arrowDown',
+          text: this._hideTradeAmounts ? label : `${label} ${t.quantity}@${t.price}`
+        };
+      })
+      .sort((a, b) => String(a.time).localeCompare(String(b.time)));
+    this.candleSeries.setMarkers(markers);
   },
 
   _parseTimeToEpoch(timeStr) {
@@ -845,17 +874,28 @@ const ChartManager = {
   _normalizeOverlayTrade(trade, market, settings) {
     const date = this._overlayDateKey(trade && trade.date, market, settings);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
+    const rawDir = String(trade && trade.direction || 'buy').toLowerCase();
+    const direction = ['buy', 'sell', 'dividend', 'split'].includes(rawDir) ? rawDir : 'buy';
     const quantity = Number(trade && trade.quantity) || 0;
     const price = Number(trade && trade.price) || 0;
-    if (!(quantity > 0) || !(price > 0)) return null;
+    const comm = Number(trade && trade.commission) || 0;
+    const tax = Number(trade && trade.stampTax) || 0;
+    if (direction === 'split') {
+      if (!(quantity > 0)) return null;
+    } else if (direction === 'dividend') {
+      if (!(price > 0)) return null;
+    } else {
+      if (!(quantity > 0) || !(price > 0)) return null;
+    }
     return {
       date,
       time: String(trade && trade.time || ''),
       timestamp: Number(trade && trade.timestamp) || 0,
-      direction: trade && trade.direction === 'sell' ? 'sell' : 'buy',
-      quantity,
-      buyCost: price * quantity + (Number(trade && trade.commission) || 0),
-      sellRevenue: price * quantity - (Number(trade && trade.commission) || 0) - (Number(trade && trade.stampTax) || 0)
+      direction,
+      quantity: direction === 'dividend' ? (quantity > 0 ? quantity : 1) : quantity,
+      buyCost: price * quantity + comm,
+      sellRevenue: price * quantity - comm - tax,
+      dividendNet: price * (quantity > 0 ? quantity : 1) - comm - tax
     };
   },
 
@@ -967,8 +1007,7 @@ const ChartManager = {
       }
 
       let tradeIndex = 0;
-      let buyQty = 0;
-      let sellQty = 0;
+      let holdingQty = 0;
       let buyCost = 0;
       let sellRevenue = 0;
       const returnPoints = [];
@@ -981,11 +1020,15 @@ const ChartManager = {
         while (tradeIndex < trades.length && trades[tradeIndex].date <= date) {
           const trade = trades[tradeIndex++];
           if (trade.direction === 'buy') {
-            buyQty += trade.quantity;
+            holdingQty += trade.quantity;
             buyCost += trade.buyCost;
-          } else {
-            sellQty += trade.quantity;
+          } else if (trade.direction === 'sell') {
+            holdingQty -= trade.quantity;
             sellRevenue += trade.sellRevenue;
+          } else if (trade.direction === 'dividend') {
+            sellRevenue += trade.dividendNet;
+          } else if (trade.direction === 'split') {
+            holdingQty *= trade.quantity;
           }
         }
         // 新建仓时，买入前一根 K 线作为 0% 起点，避免只有当天一根有效点而被丢弃。
@@ -994,7 +1037,6 @@ const ChartManager = {
         }
         previousPoint = point;
         if (!(buyCost > 0)) continue;
-        const holdingQty = buyQty - sellQty;
         const equity = holdingQty * point.close + sellRevenue;
         const pnl = equity - buyCost;
         const returnPct = pnl / buyCost * 100;
@@ -1023,11 +1065,52 @@ const ChartManager = {
     return { lines, startTime, endTime };
   },
 
+  /** Prepare benchmark line aligned to the overlay window. */
+  _prepareBenchmarkOverlayLine(benchmark, startTime, endTime) {
+    if (!benchmark || !Array.isArray(benchmark.klineData) || !startTime || !endTime) return null;
+    const allPoints = this._normalizeOverlayKline(benchmark.klineData);
+    if (!allPoints.length) return null;
+
+    const points = allPoints.filter(p =>
+      this._compareOverlayTime(p.time, startTime) >= 0 &&
+      this._compareOverlayTime(p.time, endTime) <= 0
+    );
+    if (points.length && this._compareOverlayTime(points[0].time, startTime) > 0) {
+      const prior = allPoints.findLast(p => this._compareOverlayTime(p.time, startTime) < 0);
+      if (prior) points.unshift({ time: startTime, close: prior.close });
+    }
+    if (points.length < 2) return null;
+    const basePrice = points[0].close;
+    if (!(basePrice > 0)) return null;
+    const normalized = points.map(point => ({
+      time: point.time,
+      value: ((point.close / basePrice) - 1) * 100
+    }));
+    return {
+      key: benchmark.key || '__benchmark',
+      label: benchmark.label || '大盘基准',
+      code: benchmark.code || '',
+      color: benchmark.color || '#ffb74d',
+      points: normalized,
+      returnPct: normalized[normalized.length - 1].value,
+      metric: 'benchmark',
+      isBenchmark: true
+    };
+  },
+
   /** Prepare the selected overlay metric. */
   _prepareOverlayData(items, options = {}) {
-    return options.mode === 'holding'
+    const prepared = options.mode === 'holding'
       ? this._prepareHoldingOverlayData(items, options.settings || this._settings)
       : this._preparePriceOverlayData(items);
+    if (prepared.lines.length && options.benchmark) {
+      const benchLine = this._prepareBenchmarkOverlayLine(options.benchmark, prepared.startTime, prepared.endTime);
+      if (benchLine) {
+        prepared.lines.push(benchLine);
+        prepared.benchmark = benchLine;
+      }
+    }
+    return prepared;
   },
 
   renderOverlayLines(items, options = {}) {
@@ -1040,6 +1123,7 @@ const ChartManager = {
       const series = this.overlayChart.addLineSeries({
         color: line.color,
         lineWidth: 2,
+        lineStyle: line.isBenchmark ? LightweightCharts.LineStyle.Dashed : LightweightCharts.LineStyle.Solid,
         priceLineVisible: false,
         lastValueVisible: false,
         // 名称和收益率放到图表下方的可滚动列表，避免右侧标签互相覆盖。
@@ -1055,7 +1139,8 @@ const ChartManager = {
       this._overlaySeriesMeta[line.key] = {
         series,
         color: line.color,
-        visible: true
+        visible: true,
+        isBenchmark: !!line.isBenchmark
       };
     }
     this.overlaySeries.__baseline = this.overlayChart.addLineSeries({

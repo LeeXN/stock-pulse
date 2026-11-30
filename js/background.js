@@ -290,21 +290,7 @@ async function callLLM(payload) {
   if (!apiKey) throw new Error('未配置 LLM API Key');
   if (!model) throw new Error('未配置 LLM Model');
 
-  // 1) URL 预检
-  let url;
-  try {
-    const cleaned = baseUrl.replace(/\/+$/, '');
-    url = cleaned + '/chat/completions';
-    const u = new URL(url);
-    if (!/^https?:$/.test(u.protocol)) {
-      throw new Error('Base URL 协议必须是 http:// 或 https://，当前是 ' + u.protocol);
-    }
-  } catch (e) {
-    if (e instanceof TypeError && /Invalid URL/i.test(e.message)) {
-      throw new Error('Base URL 格式不合法：' + baseUrl + '\n示例：https://api.openai.com/v1');
-    }
-    throw e;
-  }
+  const request = _getLLMRequest(baseUrl, corsProxy);
 
   const body = {
     model,
@@ -313,16 +299,15 @@ async function callLLM(payload) {
     max_tokens: maxTokens ?? 1500
   };
 
-  // 2) 实际调用（带 30s 超时 + 可选 CORS 代理）
+  // 2) 实际调用（带 90s 超时 + 可选 CORS 代理）
   const controller = new AbortController();
-  const timeoutMs = 30000;
+  const timeoutMs = 90000;
   const timer = setTimeout(() => controller.abort(), timeoutMs);
 
-  const { url: realUrl, viaProxy } = _applyCorsProxy(url, corsProxy);
-
   let resp;
+  let text;
   try {
-    resp = await fetch(realUrl, {
+    resp = await fetch(request.url, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -331,21 +316,21 @@ async function callLLM(payload) {
       body: JSON.stringify(body),
       signal: controller.signal
     });
+    text = await resp.text();
   } catch (err) {
-    clearTimeout(timer);
-    const errMsg = _classifyFetchError(err, realUrl, timeoutMs);
-    if (viaProxy) {
-      throw new Error(errMsg + '\n\n（请求通过 CORS 代理发出：' + corsProxy + '）\n' +
+    const errMsg = _classifyFetchError(err, request.displayUrl, timeoutMs);
+    if (request.viaProxy) {
+      throw new Error(errMsg + '\n\n（请求通过已配置的 CORS 代理发出）\n' +
         '请检查：① 代理服务是否在线 ② 代理是否需要鉴权 token ③ 代理是否正确转发 Authorization / Body');
     }
     throw new Error(errMsg);
+  } finally {
+    clearTimeout(timer);
   }
-  clearTimeout(timer);
 
   // 3) HTTP 状态码
-  const text = await resp.text();
   if (!resp.ok) {
-    throw new Error(_httpErrorHint(resp.status, resp.statusText, text, baseUrl));
+    throw new Error(_httpErrorHint(resp.status, resp.statusText, text, request.displayBaseUrl));
   }
 
   // 4) 解析 JSON
@@ -417,6 +402,27 @@ function _applyCorsProxy(originalUrl, proxyPrefix) {
     }
   }
   return { url: prefix + encodeURIComponent(originalUrl), viaProxy: true };
+}
+
+function _parseLLMUrl(value, label) {
+  let url;
+  try { url = new URL(value); }
+  catch (_) { throw new Error(label + ' 格式无效'); }
+  const isLoopback = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && isLoopback)) {
+    throw new Error(label + ' 需使用 HTTPS，本机回环地址可使用 HTTP');
+  }
+  return url;
+}
+
+function _getLLMRequest(baseUrl, corsProxy) {
+  const endpoint = _parseLLMUrl(baseUrl, 'LLM Base URL');
+  endpoint.hash = '';
+  const displayBaseUrl = endpoint.origin + endpoint.pathname;
+  endpoint.pathname = endpoint.pathname.replace(/\/+$/, '') + '/chat/completions';
+  const request = _applyCorsProxy(endpoint.href, corsProxy);
+  const target = _parseLLMUrl(request.url, 'CORS 代理 URL');
+  return { ...request, displayBaseUrl, displayUrl: target.origin + target.pathname };
 }
 
 function _classifyFetchError(err, url, timeoutMs) {
@@ -533,4 +539,142 @@ chrome.alarms.onAlarm.addListener(alarm => {
   if (alarm.name === BADGE_ALARM) {
     updateBadge();
   }
+});
+
+/** Relay an OpenAI-compatible response over a single request port. */
+chrome.runtime.onConnect.addListener(port => {
+  if (port.name !== 'sp:llm-stream') return;
+  let controller;
+  let closed = false;
+
+  const post = message => {
+    if (closed) return;
+    try { port.postMessage(message); } catch (_) {}
+  };
+  port.onDisconnect.addListener(() => {
+    closed = true;
+    controller?.abort();
+  });
+
+  port.onMessage.addListener(async message => {
+    if (message?.type === 'abort') {
+      controller?.abort();
+      return;
+    }
+    if (closed || message?.type !== 'start' || controller) return;
+    const { baseUrl, apiKey, model, messages, temperature, maxTokens, corsProxy } = message.payload || {};
+    if (!baseUrl || !apiKey || !model) {
+      post({ type: 'error', error: '请配置 LLM Base URL、API Key 和模型名' });
+      return;
+    }
+
+    let request;
+    try {
+      request = _getLLMRequest(baseUrl, corsProxy);
+    } catch (err) {
+      post({ type: 'error', error: err.message });
+      return;
+    }
+
+    controller = new AbortController();
+    const idleMs = 60000;
+    const totalMs = 180000;
+    let timeoutMs = 0;
+    let idleTimer;
+    const timeout = ms => {
+      timeoutMs = ms;
+      controller.abort();
+    };
+    const resetIdle = () => {
+      clearTimeout(idleTimer);
+      idleTimer = setTimeout(() => timeout(idleMs), idleMs);
+    };
+    resetIdle();
+    const totalTimer = setTimeout(() => timeout(totalMs), totalMs);
+
+    let reader;
+    let receivedText = false;
+    let usage = null;
+    const publish = (data, streaming) => {
+      if (data.error) {
+        const detail = data.error.message || data.error.code || JSON.stringify(data.error);
+        throw new Error('LLM 返回错误：' + detail);
+      }
+      if (data.usage) usage = data.usage;
+      const choice = data.choices?.[0];
+      const delta = streaming ? choice?.delta : choice?.message;
+      if (typeof delta?.reasoning_content === 'string' && delta.reasoning_content) {
+        post({ type: 'reasoning', delta: delta.reasoning_content });
+        receivedText = true;
+      }
+      if (typeof delta?.content === 'string' && delta.content) {
+        post({ type: 'chunk', delta: delta.content });
+        receivedText = true;
+      }
+    };
+
+    try {
+      const response = await fetch(request.url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + apiKey },
+        body: JSON.stringify({ model, messages, temperature: temperature ?? 0.5, max_tokens: maxTokens ?? 4096, stream: true }),
+        signal: controller.signal
+      });
+      resetIdle();
+      if (!response.ok) {
+        throw new Error(_httpErrorHint(response.status, response.statusText, await response.text(), request.displayBaseUrl));
+      }
+
+      const contentType = response.headers.get('content-type') || '';
+      if (contentType.toLowerCase().includes('application/json') || !response.body) {
+        publish(await response.json(), false);
+      } else {
+        reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+        const consumeEvent = event => {
+          const data = event.split(/\r\n|\n|\r/)
+            .filter(line => line.startsWith('data:'))
+            .map(line => line.slice(5).trimStart())
+            .join('\n');
+          if (!data) return false;
+          if (data.trim() === '[DONE]') return true;
+          publish(JSON.parse(data), true);
+          return false;
+        };
+
+        let finished = false;
+        while (!finished) {
+          const { done, value } = await reader.read();
+          if (done) {
+            consumeEvent(buffer + decoder.decode());
+            break;
+          }
+          resetIdle();
+          const events = (buffer + decoder.decode(value, { stream: true })).split(/\r?\n\r?\n|\r\r/);
+          buffer = events.pop();
+          if (buffer.length > 1024 * 1024) throw new Error('LLM 流式响应格式无效');
+          finished = events.some(consumeEvent);
+        }
+      }
+
+      if (!receivedText) throw new Error('模型未返回正文或推理内容，请检查模型名与输出设置');
+      post({ type: 'done', usage });
+    } catch (err) {
+      if (closed) return;
+      if (controller.signal.aborted && !timeoutMs) {
+        post({ type: 'aborted' });
+      } else {
+        const detail = (timeoutMs || err instanceof TypeError)
+          ? _classifyFetchError(err, request.displayUrl, timeoutMs || idleMs)
+          : err.message;
+        const viaProxy = request.viaProxy ? '\n\n（请求通过已配置的 CORS 代理发出）' : '';
+        post({ type: 'error', error: detail + viaProxy });
+      }
+    } finally {
+      clearTimeout(idleTimer);
+      clearTimeout(totalTimer);
+      if (reader) reader.cancel().catch(() => {});
+    }
+  });
 });

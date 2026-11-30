@@ -17,11 +17,16 @@
       <button class="tab-btn active" data-tab="chart" title="K线图">K线</button>
       <button class="tab-btn" data-tab="watchlist" title="自选股">自选</button>
       <button class="tab-btn" data-tab="portfolio" title="持仓">持仓</button>
+      <button class="icon-btn" id="alertsBtn" title="涨跌幅/价格预警（插件内提示）">🔔<span class="alerts-badge" id="alertsBadge" hidden>0</span></button>
+      <button class="icon-btn" id="privacyBtn" title="隐私脱敏模式（Alt+P）：隐藏持仓金额与股数" aria-pressed="false">👁</button>
       <button class="icon-btn" id="aiBtn" title="AI 助手 / Skills">AI</button>
       <button class="icon-btn" id="popoutBtn" title="弹出独立窗口（可调整大小）">&#8599;</button>
       <button class="icon-btn" id="settingsBtn" title="设置">&#9881;</button>
     </div>
   </header>
+
+  <!-- In-panel alert toast container (no chrome.notifications permission required) -->
+  <div id="alertToastContainer" class="alert-toast-container" aria-live="polite"></div>
 
   <!-- Market index bar -->
   <div class="market-section" id="marketSection">
@@ -127,11 +132,14 @@
       <button class="add-btn secondary" id="batchPortfolioBtn">批量导入</button>
       <button class="add-btn secondary ocr-entry-btn" id="ocrPortfolioBtn">OCR导入</button>
     </div>
+    <div class="group-filter-bar" id="portfolioAccountBar" style="display:none"></div>
     <div class="portfolio-view-toggle">
-      <button class="toggle-btn active" data-view="list">列表</button>
+      <button class="toggle-btn active" data-view="list">持仓中</button>
+      <button class="toggle-btn" data-view="closed" id="closedPositionsTabBtn">已清仓</button>
       <button class="toggle-btn" data-view="overlay">收益对比</button>
     </div>
     <div id="portfolioList" class="portfolio-list"></div>
+    <div id="portfolioClosed" class="portfolio-closed" style="display:none"></div>
     <div id="portfolioOverlay" class="portfolio-overlay" style="display:none">
       <div class="overlay-toolbar">
         <div>
@@ -141,6 +149,17 @@
         <select id="overlayMetric" title="选择对比口径">
           <option value="holding">实际持仓收益</option>
           <option value="price">价格表现</option>
+        </select>
+        <select id="overlayBenchmark" title="叠加大盘基准线">
+          <option value="">无大盘基准</option>
+          <option value="INDEX:1.000001">基准：上证指数</option>
+          <option value="INDEX:1.000300">基准：沪深300</option>
+          <option value="INDEX:0.399006">基准：创业板指</option>
+          <option value="INDEX:100.HSI">基准：恒生指数</option>
+          <option value="INDEX:124.HSTECH">基准：恒生科技</option>
+          <option value="INDEX:100.SPX">基准：标普500</option>
+          <option value="INDEX:100.NDX">基准：纳指100</option>
+          <option value="CRYPTO:BTCUSDT">基准：Bitcoin</option>
         </select>
         <button class="secondary-btn" id="overlayRefreshBtn">刷新</button>
       </div>
@@ -235,20 +254,22 @@
         </div>
         <div class="form-row">
           <div class="form-group">
-            <label>方向</label>
+            <label>类型</label>
             <select id="posDirection">
               <option value="buy">买入</option>
               <option value="sell">卖出</option>
+              <option value="dividend">分红（现金）</option>
+              <option value="split">拆股 / 送转</option>
             </select>
           </div>
-          <div class="form-group">
-            <label>价格</label>
+          <div class="form-group" id="posPriceGroup">
+            <label id="posPriceLabel">价格</label>
             <input type="number" id="posPrice" min="0.000001" step="any" placeholder="0.00">
           </div>
         </div>
         <div class="form-row">
-          <div class="form-group">
-            <label>数量（按市场单位）</label>
+          <div class="form-group" id="posQuantityGroup">
+            <label id="posQuantityLabel">数量（按市场单位）</label>
             <input type="number" id="posQuantity" min="0.000001" step="any" placeholder="0">
           </div>
           <div class="form-group">
@@ -256,7 +277,7 @@
             <input type="date" id="posDate">
           </div>
         </div>
-        <div class="form-row">
+        <div class="form-row" id="posFeeRow">
           <div class="form-group">
             <label>时间（可选）</label>
             <input type="time" id="posTime">
@@ -266,9 +287,16 @@
             <input type="number" id="posCommission" min="0" step="0.01" placeholder="0.00">
           </div>
         </div>
-        <div class="form-group">
-          <label>印花税（可选）</label>
-          <input type="number" id="posStampTax" min="0" step="0.01" placeholder="0.00">
+        <div class="form-row">
+          <div class="form-group" id="posTaxGroup">
+            <label>印花税 / 红利税（可选）</label>
+            <input type="number" id="posStampTax" min="0" step="0.01" placeholder="0.00">
+          </div>
+          <div class="form-group">
+            <label>账户标签（可选）</label>
+            <input type="text" id="posAccount" list="posAccountList" placeholder="如：A股主账户、港美股">
+            <datalist id="posAccountList"></datalist>
+          </div>
         </div>
         <div class="form-group">
           <label>备注</label>
@@ -479,30 +507,107 @@
     </div>
 
     <!-- AI assistant modal -->
-    <div id="aiModal" class="modal" style="display:none">
+    <div id="aiModal" class="modal modal-wide" style="display:none">
       <div class="modal-header">
         <h3>AI 智能分析</h3>
         <button class="close-btn modal-close">&times;</button>
       </div>
       <div class="modal-body">
-        <div class="ai-stock-info" id="aiStockInfo">请先在 K 线图选择一只股票</div>
+        <div class="ai-header-bar">
+          <div class="ai-stock-info" id="aiStockInfo">请先在 K 线图选择一只股票</div>
+          <div class="ai-history-bar">
+            <select id="aiHistorySelect" title="查看当前标的的历史分析记录">
+              <option value="">历史记录 (0)</option>
+            </select>
+            <button class="secondary-btn" id="aiClearHistoryBtn" title="清空当前标的历史">清空</button>
+          </div>
+        </div>
         <div class="form-group">
           <label>选择分析 Skill</label>
           <div class="ai-skills-list" id="aiSkillsList"></div>
         </div>
         <div class="form-group">
-          <label>补充指令（可选，会拼到 Skill 提示词后）</label>
-          <input type="text" id="aiExtraPrompt" placeholder="例如：重点关注成交量变化">
-        </div>
-        <div class="form-group">
-          <label>结果</label>
-          <textarea id="aiResultText" rows="12" readonly placeholder="点击下方按钮开始分析..."></textarea>
+          <label>补充关注点（可选，将随 Skill 一起发送）</label>
+          <input type="text" id="aiExtraPrompt" placeholder="例如：重点关注成交量变化与支撑位">
         </div>
         <div class="ai-buttons">
           <button class="primary-btn" id="aiRunBtn">运行分析</button>
+          <button class="danger-btn" id="aiStopBtn" style="display:none">停止生成</button>
           <button class="secondary-btn" id="aiManageSkillsBtn">管理 Skills</button>
           <span class="ai-status" id="aiStatus"></span>
         </div>
+        <div class="ai-thread-wrap">
+          <div id="aiChatThread" class="ai-chat-thread">
+            <div class="ai-thread-empty">选择 Skill 后点击「运行分析」，支持流式输出、Markdown 排版与多轮追问。</div>
+          </div>
+        </div>
+        <div class="ai-followup-bar" id="aiFollowupBar" style="display:none">
+          <input type="text" id="aiFollowupInput" placeholder="继续追问（如：帮我对比它的历史估值区间）...">
+          <button class="primary-btn" id="aiFollowupBtn">追问</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Price / Change Alerts Modal (in-panel, no chrome.notifications needed) -->
+    <div id="alertsModal" class="modal" style="display:none">
+      <div class="modal-header">
+        <h3>涨跌幅 / 价格预警</h3>
+        <button class="close-btn modal-close">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="skill-hint" style="margin-bottom:8px">
+          侧边栏或独立窗口打开时，刷新行情达到阈值会显示提醒。加密资产以近 24 小时涨跌幅为准。
+        </div>
+        <div class="form-group">
+          <label>监控标的</label>
+          <input type="text" id="alertStockSearch" placeholder="搜索股票/指数/Crypto 代码或名称...">
+          <div id="alertSearchResults" class="modal-search-results"></div>
+          <input type="hidden" id="alertStockCode">
+          <span id="alertStockLabel" class="pos-stock-label"></span>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>预警条件</label>
+            <select id="alertType">
+              <option value="change_up">涨幅 ≥ (%)</option>
+              <option value="change_down">跌幅 ≥ (%)</option>
+              <option value="price_above">最新价 ≥</option>
+              <option value="price_below">最新价 ≤</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>阈值</label>
+            <input type="number" id="alertThreshold" min="0.0001" step="any" placeholder="如：3 或 1800">
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>触发频率</label>
+            <select id="alertRepeat">
+              <option value="daily">每日触发一次</option>
+              <option value="once">仅触发一次</option>
+            </select>
+          </div>
+          <div class="form-group" style="display:flex;align-items:flex-end;padding-bottom:6px">
+            <label style="display:flex;align-items:center;gap:6px;cursor:pointer;margin:0">
+              <input type="checkbox" id="alertSound" style="width:auto">
+              <span>触发时播放轻提示音</span>
+            </label>
+          </div>
+        </div>
+        <button class="primary-btn" id="addAlertBtn">+ 添加预警</button>
+        <hr class="settings-divider">
+        <div class="alerts-section-head">
+          <strong>预警规则</strong>
+          <span class="hint" id="alertsRuleCount">0 条</span>
+        </div>
+        <div id="alertsRuleList" class="skills-list" style="max-height:180px"></div>
+        <hr class="settings-divider">
+        <div class="alerts-section-head">
+          <strong>最近触发记录</strong>
+          <button class="secondary-btn" id="clearAlertLogsBtn" style="padding:2px 8px;font-size:10.5px">清空记录</button>
+        </div>
+        <div id="alertsLogList" class="skills-list" style="max-height:150px"></div>
       </div>
     </div>
 
@@ -616,6 +721,8 @@
   <script src="js/llm.js"></script>
   <script src="js/skills.js"></script>
   <script src="js/enrichment.js"></script>
+  <script src="js/markdown.js"></script>
+  <script src="js/alerts.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

@@ -151,22 +151,39 @@ const Skills = {
   },
 
   /**
+   * 构造 Skill 提示词（供流式调用与多轮追问复用）
+   */
+  async preparePrompt(skillId, stock, context, extraPrompt = '') {
+    const skill = await this.get(skillId);
+    if (!skill) throw new Error('Skill 不存在: ' + skillId);
+    const ctx = this._buildContext(stock, context);
+    let userPrompt = this._fillTemplate(skill.userTemplate, ctx);
+    const extra = String(extraPrompt || '').trim();
+    if (extra) {
+      userPrompt += `\n\n【用户补充关注点】\n${extra}`;
+    }
+    return {
+      skill,
+      context: ctx,
+      system: skill.systemPrompt,
+      user: userPrompt
+    };
+  },
+
+  /**
    * 用 skill 对一只股票生成分析
    * @param {string} skillId
    * @param {Object} stock      { fullCode, code, name, market }
    * @param {Object} context    { quote, kline, enrichment }
    */
   async run(skillId, stock, context) {
-    const skill = await this.get(skillId);
-    if (!skill) throw new Error('Skill 不存在: ' + skillId);
-    const ctx = this._buildContext(stock, context);
-    const userPrompt = this._fillTemplate(skill.userTemplate, ctx);
+    const prepared = await this.preparePrompt(skillId, stock, context);
     const res = await LLM.chat({
-      system: skill.systemPrompt,
-      user: userPrompt,
+      system: prepared.system,
+      user: prepared.user,
       temperature: 0.5
     });
-    return { content: res.content, usage: res.usage, skill, context: ctx };
+    return { content: res.content, usage: res.usage, skill: prepared.skill, context: prepared.context };
   },
 
   /**
