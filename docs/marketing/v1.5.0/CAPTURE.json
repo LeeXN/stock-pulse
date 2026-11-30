@@ -1,7 +1,7 @@
 {
   "version": "1.5.0",
   "browser": "Chromium 158.0.8127.36",
-  "package_sha256": "aaa51cd48fe8295b1d12b86697c27a41f5e1af10462ed2f6a3bb84dbda795adf",
+  "package_sha256": "5bdff9baddf93b6b5af85b4e410fdfea44424c5d983b06ff950b12808f7a56a4",
   "capture": "Installed Chrome extension with deterministic fictional quotes, trades, FX and local test AI stream",
   "size": [
     1280,
@@ -26,12 +26,12 @@
     {
       "file": "screenshots/04-price-alerts.png",
       "feature": "价格预警、每日条件和最近触发记录",
-      "sha256": "8dfd0b38851e6014170719f3e5b8a3687c6b54a9816736eec3e5152d84d8c68e"
+      "sha256": "3c6548f71f46b468353fa487d64c0f441b92ab6354daea0893edaa281bde5d2b"
     },
     {
       "file": "screenshots/05-ai-research.png",
       "feature": "模型流式分析、推理区、Markdown 与追问",
-      "sha256": "8c9b74e329a9dda776bebec939f2bcc919eb4e7a77abdf26fcd0bfbeb6ded444"
+      "sha256": "2e92d967044652c955a57d09865067fc21a516360a5ab5431751589c5d6f1bb4"
     }
   ],
   "page_errors": []
