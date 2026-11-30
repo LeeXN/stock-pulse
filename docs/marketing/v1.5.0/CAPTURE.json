@@ -1,0 +1,38 @@
+{
+  "version": "1.5.0",
+  "browser": "Chromium 158.0.8127.36",
+  "package_sha256": "5bdff9baddf93b6b5af85b4e410fdfea44424c5d983b06ff950b12808f7a56a4",
+  "capture": "Installed Chrome extension with deterministic fictional quotes, trades, FX and local test AI stream",
+  "size": [
+    1280,
+    800
+  ],
+  "screenshots": [
+    {
+      "file": "screenshots/01-global-markets.png",
+      "feature": "全球指数、数字资产与多周期 K 线",
+      "sha256": "ddc5446e77a876e0bb655a3801bdbb355df4f918ce202d0b031fffdd38ca185b"
+    },
+    {
+      "file": "screenshots/02-portfolio.png",
+      "feature": "持仓、账户标签与分红拆股流水",
+      "sha256": "32700ac15959230a36b4fb95b0270b44ee8ffdf3d345bbcd7e37a876fdac185f"
+    },
+    {
+      "file": "screenshots/03-benchmark.png",
+      "feature": "实际持仓收益与大盘基准同图对比",
+      "sha256": "4793aff7a0d0f8be3ce3a6e60a6ee68ab55ad033ec297d740f78dccef3470967"
+    },
+    {
+      "file": "screenshots/04-price-alerts.png",
+      "feature": "价格预警、每日条件和最近触发记录",
+      "sha256": "3c6548f71f46b468353fa487d64c0f441b92ab6354daea0893edaa281bde5d2b"
+    },
+    {
+      "file": "screenshots/05-ai-research.png",
+      "feature": "模型流式分析、推理区、Markdown 与追问",
+      "sha256": "2e92d967044652c955a57d09865067fc21a516360a5ab5431751589c5d6f1bb4"
+    }
+  ],
+  "page_errors": []
+}

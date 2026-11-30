@@ -23,12 +23,17 @@ const DB = {
   },
 
   async set(key, value) {
+    await this.setMany({ [key]: value });
+  },
+
+  async setMany(values) {
     if (this._useChrome) {
-      return new Promise(resolve => {
-        chrome.storage.local.set({ [key]: value }, resolve);
-      });
+      await chrome.storage.local.set(values);
+      return;
     }
-    localStorage.setItem('sp_' + key, JSON.stringify(value));
+    for (const [key, value] of Object.entries(values)) {
+      localStorage.setItem('sp_' + key, JSON.stringify(value));
+    }
   },
 
   async getAll() {
@@ -55,6 +60,7 @@ const DB = {
       corsProxy: '',
       accentColor: '#4fc3f7',
       portfolioBaseCurrency: 'CNY',
+      privacyMode: false,
       marketIndices: MarketAPI ? MarketAPI.DEFAULT_SELECTED : ['1.000001','0.399001','0.399006','100.HSI']
     });
     // 清理掉废弃字段（ocrProvider / baiduApiKey / baiduSecretKey）
@@ -64,7 +70,10 @@ const DB = {
     const currentStock = await this.get('currentStock', null);
     const stockGroups = await this.get('stockGroups', []);
     const chartLayout = await this.get('chartLayout', {});
-    return { watchlist, portfolio, settings, currentStock, stockGroups, chartLayout };
+    const priceAlerts = await this.get('priceAlerts', []);
+    const alertLogs = await this.get('alertLogs', []);
+    const aiHistory = await this.get('aiHistory', []);
+    return { watchlist, portfolio, settings, currentStock, stockGroups, chartLayout, priceAlerts, alertLogs, aiHistory };
   },
 
   async exportAll(options = {}) {
@@ -81,13 +90,17 @@ const DB = {
   async importAll(jsonStr) {
     const data = JSON.parse(jsonStr);
     if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('备份文件格式无效');
-    if (Object.prototype.hasOwnProperty.call(data, 'watchlist')) {
-      if (!Array.isArray(data.watchlist)) throw new Error('watchlist 必须是数组');
-      await this.set('watchlist', data.watchlist);
+    const updates = {};
+    for (const key of ['watchlist', 'portfolio', 'userSkills', 'stockGroups', 'priceAlerts', 'alertLogs', 'aiHistory']) {
+      if (!Object.prototype.hasOwnProperty.call(data, key)) continue;
+      if (!Array.isArray(data[key]) || data[key].some(item => !item || typeof item !== 'object' || Array.isArray(item))) {
+        throw new Error(`${key} 必须是对象数组`);
+      }
+      updates[key] = data[key];
     }
-    if (Object.prototype.hasOwnProperty.call(data, 'portfolio')) {
-      if (!Array.isArray(data.portfolio)) throw new Error('portfolio 必须是数组');
-      await this.set('portfolio', data.portfolio);
+    if (updates.aiHistory?.some(session => !Array.isArray(session.messages) ||
+      session.messages.some(msg => !msg || typeof msg.content !== 'string' || !['system', 'user', 'assistant'].includes(msg.role)))) {
+      throw new Error('AI 历史对话格式无效');
     }
     if (Object.prototype.hasOwnProperty.call(data, 'settings')) {
       if (!data.settings || typeof data.settings !== 'object' || Array.isArray(data.settings)) {
@@ -95,20 +108,13 @@ const DB = {
       }
       // 不含密钥的安全备份不会抹掉本机已有密钥；完整备份中的密钥仍会按文件恢复。
       const currentSettings = await this.get('settings', {});
-      await this.set('settings', { ...currentSettings, ...data.settings });
+      updates.settings = { ...currentSettings, ...data.settings };
     }
-    if (Object.prototype.hasOwnProperty.call(data, 'currentStock')) await this.set('currentStock', data.currentStock || null);
-    if (Object.prototype.hasOwnProperty.call(data, 'userSkills')) {
-      if (!Array.isArray(data.userSkills)) throw new Error('userSkills 必须是数组');
-      await this.set('userSkills', data.userSkills);
-    }
-    if (Object.prototype.hasOwnProperty.call(data, 'stockGroups')) {
-      if (!Array.isArray(data.stockGroups)) throw new Error('stockGroups 必须是数组');
-      await this.set('stockGroups', data.stockGroups);
-    }
+    if (Object.prototype.hasOwnProperty.call(data, 'currentStock')) updates.currentStock = data.currentStock || null;
     if (data.chartLayout && typeof data.chartLayout === 'object' && !Array.isArray(data.chartLayout)) {
-      await this.set('chartLayout', data.chartLayout);
+      updates.chartLayout = data.chartLayout;
     }
+    await this.setMany(updates);
   },
 
   async clearAll() {
