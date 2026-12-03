@@ -258,7 +258,7 @@
     state.priceAlerts = stored.priceAlerts || [];
     state.alertLogs = stored.alertLogs || [];
     state.aiHistory = stored.aiHistory || [];
-    state.settings = { ...state.settings, ...stored.settings };
+    state.settings = LLMCredentials.clearUnbound({ ...state.settings, ...stored.settings });
     applyPrivacyMode();
     updateAlertsBadge();
     for (const key of ['marketCollapsed', 'chartCollapsed', 'chartSummaryCollapsed']) {
@@ -3539,6 +3539,26 @@
     });
   }
 
+  function syncLLMFields() {
+    for (const field of ['llmProvider', 'llmBaseUrl', 'llmApiKey', 'llmModel', 'llmVisionModel', 'corsProxy', 'llmMaxTokens']) {
+      document.getElementById(field).value = state.settings[field] ?? '';
+    }
+    state._previousLlmModel = state.settings.llmModel || '';
+    const status = document.getElementById('llmTestStatus');
+    status.textContent = '';
+    status.className = 'llm-test-status';
+    status.removeAttribute('title');
+    document.getElementById('llmCopyBtn').style.display = 'none';
+  }
+
+  function saveLLMSettings() {
+    LLMCredentials.clearUnbound(state.settings);
+    document.getElementById('llmApiKey').value = state.settings.llmApiKey;
+    LLM.init(state.settings);
+    refreshOCRAvailability();
+    return DB.set('settings', state.settings);
+  }
+
   /**
    * 根据 provider 能力（caps）动态填充 quoteProvider / klineProvider 下拉框
    */
@@ -3598,7 +3618,7 @@
     state.priceAlerts = stored.priceAlerts || [];
     state.alertLogs = stored.alertLogs || [];
     state.aiHistory = stored.aiHistory || [];
-    state.settings = { ...state.settings, ...(stored.settings || {}) };
+    state.settings = LLMCredentials.clearUnbound({ ...state.settings, ...stored.settings });
     applyPrivacyMode();
     updateAlertsBadge();
     for (const key of ['marketCollapsed', 'chartCollapsed', 'chartSummaryCollapsed']) {
@@ -3626,9 +3646,9 @@
     state._lastChartKey = '';
 
     StockAPI.init(state.settings);
-    OCR.init(state.settings);
     LLM.init(state.settings);
     refreshOCRAvailability();
+    syncLLMFields();
     applyTheme(state.settings.theme);
     applyAccentColor(state.settings.accentColor || '#4fc3f7');
     fillProviderDropdowns();
@@ -4153,20 +4173,9 @@
       // OCR 引擎已统一为大模型视觉，状态由下方 LLM 字段决定
       refreshOCRAvailability();
       // LLM 字段
-      const preset = LLM.getPreset(state.settings.llmProvider) || LLM.getPreset('openai');
-      document.getElementById('llmProvider').value = state.settings.llmProvider || 'openai';
-      document.getElementById('llmBaseUrl').value = state.settings.llmBaseUrl || preset.baseUrl;
-      document.getElementById('llmApiKey').value = state.settings.llmApiKey || '';
-      document.getElementById('llmModel').value = state.settings.llmModel || preset.model;
-      document.getElementById('llmVisionModel').value = state.settings.llmVisionModel || preset.visionModel || '';
-      document.getElementById('corsProxy').value = state.settings.corsProxy || '';
-      document.getElementById('llmMaxTokens').value = state.settings.llmMaxTokens || 4096;
+      syncLLMFields();
       // 大盘指数复选框
       renderMarketIndicesCheckboxes();
-      // 记录当前模型值，用于判断视觉模型是否「还跟着对话模型走」
-      state._previousLlmModel = state.settings.llmModel || '';
-      const testStatus = document.getElementById('llmTestStatus');
-      testStatus.textContent = ''; testStatus.className = 'llm-test-status';
       toggleProviderFields();
       openModal('settingsModal');
     });
@@ -4299,28 +4308,22 @@
       state.settings.llmProvider = id;
       const preset = LLM.getPreset(id);
       if (preset && id !== 'custom') {
-        document.getElementById('llmBaseUrl').value = preset.baseUrl;
-        document.getElementById('llmModel').value = preset.model;
-        document.getElementById('llmVisionModel').value = preset.visionModel;
         state.settings.llmBaseUrl = preset.baseUrl;
         state.settings.llmModel = preset.model;
         state.settings.llmVisionModel = preset.visionModel;
       }
-      await DB.set('settings', state.settings);
-      LLM.init(state.settings);
-      refreshOCRAvailability();
+      const saving = saveLLMSettings();
+      syncLLMFields();
+      await saving;
     });
     document.getElementById('llmBaseUrl').addEventListener('change', async (e) => {
       state.settings.llmBaseUrl = e.target.value.trim();
-      await DB.set('settings', state.settings);
-      LLM.init(state.settings);
-      refreshOCRAvailability();
+      await saveLLMSettings();
     });
     document.getElementById('llmApiKey').addEventListener('change', async (e) => {
       state.settings.llmApiKey = e.target.value.trim();
-      await DB.set('settings', state.settings);
-      LLM.init(state.settings);
-      refreshOCRAvailability();
+      state.settings.llmApiKeyScope = LLMCredentials.scope(state.settings);
+      await saveLLMSettings();
     });
     document.getElementById('llmModel').addEventListener('change', async (e) => {
       const newModel = e.target.value.trim();
@@ -4335,30 +4338,24 @@
         state.settings.llmVisionModel = newModel;
       }
       state._previousLlmModel = newModel;
-      await DB.set('settings', state.settings);
-      LLM.init(state.settings);
-      refreshOCRAvailability();
+      await saveLLMSettings();
     });
     document.getElementById('llmVisionModel').addEventListener('change', async (e) => {
       state.settings.llmVisionModel = e.target.value.trim();
       // 用户主动改视觉模型后，标记为「已独立设置」，后续不再跟随对话模型自动同步
       state._visionModelCustomized = !!state.settings.llmVisionModel;
       state._previousLlmModel = state.settings.llmModel || '';
-      await DB.set('settings', state.settings);
-      LLM.init(state.settings);
-      refreshOCRAvailability();
+      await saveLLMSettings();
     });
     document.getElementById('corsProxy').addEventListener('change', async (e) => {
       state.settings.corsProxy = e.target.value.trim();
-      await DB.set('settings', state.settings);
-      LLM.init(state.settings);
+      await saveLLMSettings();
     });
     document.getElementById('llmMaxTokens').addEventListener('change', async (e) => {
       const v = parseInt(e.target.value, 10);
       state.settings.llmMaxTokens = (v > 0) ? v : 4096;
       e.target.value = state.settings.llmMaxTokens;
-      await DB.set('settings', state.settings);
-      LLM.init(state.settings);
+      await saveLLMSettings();
     });
     document.getElementById('llmTestBtn').addEventListener('click', testLLMConnection);
     const llmCopyBtn = document.getElementById('llmCopyBtn');
