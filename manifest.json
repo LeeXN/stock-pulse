@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Stock Pulse - K线行情助手",
   "short_name": "Stock Pulse",
-  "version": "1.5.0",
+  "version": "1.5.1",
   "description": "在 Chrome 侧边栏查看多市场 K 线、管理自选与交易，设置行情预警、比较持仓收益，并用自选 AI 模型辅助研究。",
   "minimum_chrome_version": "114",
   "permissions": [

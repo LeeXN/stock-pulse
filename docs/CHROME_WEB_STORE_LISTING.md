@@ -1,6 +1,6 @@
 # Chrome Web Store 上架素材
 
-## Stock Pulse v1.5.0
+## Stock Pulse v1.5.1
 
 | 字段 | 内容 |
 | --- | --- |
@@ -8,10 +8,10 @@
 | 语言 | 简体中文 |
 | 分类 | 工具 |
 | 简短说明 | 在 Chrome 侧边栏查看多市场 K 线、管理自选与交易，设置行情预警、比较持仓收益，并用自选 AI 模型辅助研究。 |
-| 版本 | 1.5.0 |
+| 版本 | 1.5.1 |
 
-- [详细介绍纯文本](marketing/v1.5.0/STORE_DESCRIPTION_ZH.txt)
-- [版本更新纯文本](marketing/v1.5.0/UPDATE_ZH.txt)
+- [含 v1.5.1 升级提醒的详细介绍](marketing/v1.5.1/STORE_DESCRIPTION_ZH.txt)
+- [v1.5.1 版本更新纯文本](marketing/v1.5.1/UPDATE_ZH.txt)
 - [五张商店截图及上传顺序](marketing/v1.5.0/README.md)
 - [128 × 128 图标](../icons/icon128.png)
 
@@ -34,6 +34,6 @@
 
 ## 上传文件
 
-从 [v1.5.0 Release](https://github.com/LeeXN/stock-pulse/releases/tag/v1.5.0) 下载 `stock-pulse-v1.5.0-webstore.zip`，在 [开发者后台](https://chrome.google.com/webstore/devconsole/) 更新 [已有商店条目](https://chromewebstore.google.com/detail/cgibhfcnjohepmllgndmedjbbmfdjlbe)。将 ZIP 原样上传，添加图标、截图与详细介绍，确认公开隐私政策及后台披露后提交审核。
+从 [v1.5.1 Release](https://github.com/LeeXN/stock-pulse/releases/tag/v1.5.1) 下载 `stock-pulse-v1.5.1-webstore.zip`，在 [开发者后台](https://chrome.google.com/webstore/devconsole/) 更新 [已有商店条目](https://chromewebstore.google.com/detail/cgibhfcnjohepmllgndmedjbbmfdjlbe)。将 ZIP 原样上传，在详细介绍里加上升级提醒，核对隐私披露后提交审核。
 
 官方参考见 [扩展打包](https://developer.chrome.com/docs/webstore/prepare)、[图片规格](https://developer.chrome.com/docs/webstore/images) 与 [更新既有条目](https://developer.chrome.com/docs/webstore/update)。

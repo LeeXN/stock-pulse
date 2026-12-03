@@ -179,18 +179,103 @@ test('Portfolio checks trades in time order and keeps the remaining cost after l
 });
 
 test('Backup validation preserves existing data if a new field is invalid', async () => {
+  const settings = { llmProvider: 'custom', llmBaseUrl: 'https://model.example.test/v1', llmApiKey: 'local-only' };
   const writes = [];
   const local = {
-    get(key, done) { done({ [key]: { llmApiKey: 'local-only' } }); },
+    get(key, done) { done({ [key]: settings }); },
     async set(values) { writes.push(values); }
   };
-  const { exported: db } = loadScript('js/storage.js', 'DB', { chrome: { storage: { local } } });
+  const { exported: { db, credentials } } = loadScript('js/storage.js', '({ db: DB, credentials: LLMCredentials })', { chrome: { storage: { local } } });
+  settings.llmApiKeyScope = credentials.scope(settings);
   await assert.rejects(db.importAll('{"watchlist":[],"priceAlerts":null}'), /priceAlerts/);
   assert.equal(writes.length, 0);
   await db.importAll('{"watchlist":[],"settings":{"theme":"light"}}');
   assert.equal(writes.length, 1);
   assert.equal(writes[0].settings.llmApiKey, 'local-only');
   assert.equal(writes[0].settings.theme, 'light');
+});
+
+test('AI backup imports keep credentials only for their bound service and proxy', async () => {
+  const original = {
+    llmProvider: 'custom', llmBaseUrl: 'https://model.example.test/v1', llmApiKey: 'local-only',
+    tushareToken: 'market-token'
+  };
+  let stored = { settings: original, portfolio: [{ code: '600519' }] };
+  const local = {
+    get(key, done) { done({ [key]: stored[key] && structuredClone(stored[key]) }); },
+    async set(values) { stored = { ...stored, ...values }; }
+  };
+  const { exported: { db, credentials } } = loadScript('js/storage.js', '({ db: DB, credentials: LLMCredentials })', {
+    chrome: { storage: { local } }, MarketAPI: null
+  });
+  original.llmApiKeyScope = credentials.scope(original);
+  const restore = settings => db.importAll(JSON.stringify({ settings }));
+
+  const safeBackup = JSON.parse(await db.exportAll());
+  assert.ok(!Object.hasOwn(safeBackup.settings, 'llmApiKey'));
+  assert.ok(!Object.hasOwn(safeBackup.settings, 'llmApiKeyScope'));
+  assert.ok(!Object.hasOwn(safeBackup.settings, 'tushareToken'));
+
+  const completeBackup = await db.exportAll({ includeSecrets: true });
+  for (const changed of [
+    { llmProvider: 'openai' },
+    { llmBaseUrl: 'https://other.example.test/v1' },
+    { corsProxy: 'https://proxy.example.test/?url=' },
+    { llmApiKey: 'legacy-key' },
+    { llmApiKey: 'fake-key', llmApiKeyScope: original.llmApiKeyScope }
+  ]) {
+    stored.settings = original;
+    await restore(changed);
+    assert.equal(stored.settings.llmApiKey, '');
+    assert.ok(!Object.hasOwn(stored.settings, 'llmApiKeyScope'));
+    assert.equal(stored.settings.tushareToken, 'market-token');
+    assert.equal(stored.portfolio[0].code, '600519');
+  }
+
+  await db.importAll(completeBackup);
+  assert.equal(stored.settings.llmApiKey, 'local-only');
+  assert.equal(stored.settings.llmApiKeyScope, original.llmApiKeyScope);
+  stored.settings = { ...original, llmApiKeyScope: undefined };
+  assert.equal((await db.getAll()).settings.llmApiKey, '');
+});
+
+test('AI calls block legacy and mismatched credentials before contacting the worker', async () => {
+  const requests = [];
+  const runtime = {
+    async sendMessage(message) {
+      requests.push(message);
+      return { content: '600519' };
+    },
+    connect() { throw new Error('An unbound key must not open a port'); }
+  };
+  const { sandbox } = loadScript('js/storage.js', 'DB', { chrome: { runtime } });
+  const { llm, credentials } = vm.runInContext(
+    fs.readFileSync(path.join(ROOT, 'js/llm.js'), 'utf8') + '\n({ llm: LLM, credentials: LLMCredentials })',
+    sandbox
+  );
+  const settings = {
+    llmProvider: 'custom', llmBaseUrl: 'https://model.example.test/v1',
+    llmApiKey: 'fake-key', llmModel: 'text-model', llmVisionModel: 'vision-model'
+  };
+  const bound = { ...settings, llmApiKeyScope: credentials.scope(settings) };
+  for (const config of [
+    settings,
+    { ...bound, llmProvider: 'openai' },
+    { ...bound, llmBaseUrl: 'https://other.example.test/v1' },
+    { ...bound, corsProxy: 'https://proxy.example.test/?url=' }
+  ]) {
+    llm.init(config);
+    await assert.rejects(llm.chat({ user: 'ping' }), /API Key/);
+    await assert.rejects(llm.chatStream({ user: 'hello' }).promise, /API Key/);
+    await assert.rejects(llm.ocr('data:image/png;base64,AA==', 'watchlist'), /API Key/);
+  }
+  assert.equal(requests.length, 0);
+
+  llm.init(bound);
+  await llm.chat({ user: 'ping' });
+  await llm.ocr('data:image/png;base64,AA==', 'watchlist');
+  assert.equal(requests.length, 2);
+  assert.ok(requests.every(({ payload }) => payload.apiKey === 'fake-key' && payload.baseUrl === settings.llmBaseUrl));
 });
 
 test('ChartManager overlay aligns benchmark index and accounts for dividends & splits', () => {
@@ -266,13 +351,16 @@ test('LLM.chatStream streams reasoning and content over port and Skills.prepareP
       sendMessage: async () => ({})
     }
   };
-  const DB = { async get() { return []; }, async set() {} };
-  const sandbox = baseSandbox({ chrome, DB, setTimeout });
+  const sandbox = baseSandbox({ chrome, localStorage: { getItem: () => null }, setTimeout });
   vm.createContext(sandbox);
+  vm.runInContext(fs.readFileSync(path.join(ROOT, 'js/storage.js'), 'utf8'), sandbox);
   vm.runInContext(fs.readFileSync(path.join(ROOT, 'js/llm.js'), 'utf8'), sandbox);
   vm.runInContext(fs.readFileSync(path.join(ROOT, 'js/skills.js'), 'utf8') + '\nthis.__LLM = LLM; this.__Skills = Skills;', sandbox);
 
-  sandbox.__LLM.init({ llmApiKey: 'k', llmBaseUrl: 'https://example.test/v1', llmModel: 'r1' });
+  vm.runInContext(`
+    const config = { llmApiKey: 'k', llmBaseUrl: 'https://example.test/v1', llmModel: 'r1' };
+    LLM.init({ ...config, llmApiKeyScope: LLMCredentials.scope(config) });
+  `, sandbox);
   const prepared = await sandbox.__Skills.preparePrompt(
     'stock-technicals',
     { fullCode: 'SH:600519', code: '600519', name: '贵州茅台', market: 'SH' },
@@ -287,6 +375,7 @@ test('LLM.chatStream streams reasoning and content over port and Skills.prepareP
     { onChunk: d => chunks.push(d) }
   );
   const res = await promise;
+  assert.equal(posted[0].payload.apiKey, 'k');
   assert.equal(res.content, '结论：偏多');
   assert.equal(res.reasoning, '思考中');
   assert.deepEqual(chunks, ['结论：', '偏多']);

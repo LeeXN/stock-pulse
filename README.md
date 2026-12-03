@@ -1,6 +1,6 @@
 # Stock Pulse — K 线行情与持仓助手
 
-![Version](https://img.shields.io/badge/version-1.5.0-4fc3f7)
+![Version](https://img.shields.io/badge/version-1.5.1-4fc3f7)
 ![Chrome](https://img.shields.io/badge/Chrome-%E2%89%A5114-4285F4)
 ![Manifest](https://img.shields.io/badge/Manifest-V3-34A853)
 
@@ -9,8 +9,10 @@ Stock Pulse 是一款 Chrome 侧边栏工具。浏览网页时即可查看 A 股
 ## 安装与更新
 
 - [Chrome Web Store](https://chromewebstore.google.com/detail/cgibhfcnjohepmllgndmedjbbmfdjlbe) 提供正式安装入口。
-- [GitHub v1.5.0](https://github.com/LeeXN/stock-pulse/releases/tag/v1.5.0) 提供发布说明及解压安装包。解压后，在 `chrome://extensions/` 中开启开发者模式并选择「加载已解压的扩展程序」。[安装与升级步骤](docs/INSTALLATION.md)
-- [v1.5.0 更新说明](RELEASE_NOTES_v1.5.0.md) · [历史版本](CHANGELOG.md) · [构建与发布](docs/RELEASING.md)
+- [GitHub v1.5.1](https://github.com/LeeXN/stock-pulse/releases/tag/v1.5.1) 提供发布说明及解压安装包。解压后，在 `chrome://extensions/` 中开启开发者模式并选择「加载已解压的扩展程序」。[安装与升级步骤](docs/INSTALLATION.md)
+- [v1.5.1 更新说明](RELEASE_NOTES_v1.5.1.md) · [历史版本](CHANGELOG.md) · [构建与发布](docs/RELEASING.md)
+
+**升级到 v1.5.1 后，如果你使用 AI 或截图识别，请在「设置 → AI / 大模型」重新填写一次 API Key。**
 
 ## 主要功能
 

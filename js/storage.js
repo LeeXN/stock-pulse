@@ -1,6 +1,28 @@
 /**
  * storage.js - Chrome storage wrapper with localStorage fallback
  */
+const LLMCredentials = {
+  scope(settings) {
+    const { llmProvider, llmBaseUrl, corsProxy } = settings;
+    if (typeof llmBaseUrl !== 'string' || !llmBaseUrl.trim()) return null;
+    const route = [llmProvider ?? '', llmBaseUrl, corsProxy ?? ''];
+    if (route.some(value => typeof value !== 'string')) return null;
+    return JSON.stringify(route.map(value => value.trim()));
+  },
+
+  keyFor(settings) {
+    if (typeof settings.llmApiKey !== 'string' || !settings.llmApiKey.trim()) return '';
+    const scope = this.scope(settings);
+    return scope && settings.llmApiKeyScope === scope ? settings.llmApiKey : '';
+  },
+
+  clearUnbound(settings) {
+    settings.llmApiKey = this.keyFor(settings);
+    if (!settings.llmApiKey) delete settings.llmApiKeyScope;
+    return settings;
+  }
+};
+
 const DB = {
   _useChrome: typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local,
 
@@ -67,6 +89,7 @@ const DB = {
     if (settings.ocrProvider) delete settings.ocrProvider;
     if (settings.baiduApiKey) delete settings.baiduApiKey;
     if (settings.baiduSecretKey) delete settings.baiduSecretKey;
+    LLMCredentials.clearUnbound(settings);
     const currentStock = await this.get('currentStock', null);
     const stockGroups = await this.get('stockGroups', []);
     const chartLayout = await this.get('chartLayout', {});
@@ -80,7 +103,7 @@ const DB = {
     const data = await this.getAll();
     const userSkills = await this.get('userSkills', []);
     const settings = { ...(data.settings || {}) };
-    const sensitiveKeys = ['llmApiKey', 'tushareToken', 'juheKey', 'baiduApiKey', 'baiduSecretKey'];
+    const sensitiveKeys = ['llmApiKey', 'llmApiKeyScope', 'tushareToken', 'juheKey', 'baiduApiKey', 'baiduSecretKey'];
     if (!options.includeSecrets) {
       for (const key of sensitiveKeys) delete settings[key];
     }
@@ -106,9 +129,13 @@ const DB = {
       if (!data.settings || typeof data.settings !== 'object' || Array.isArray(data.settings)) {
         throw new Error('settings 格式无效');
       }
-      // 不含密钥的安全备份不会抹掉本机已有密钥；完整备份中的密钥仍会按文件恢复。
       const currentSettings = await this.get('settings', {});
-      updates.settings = { ...currentSettings, ...data.settings };
+      const merged = { ...currentSettings, ...data.settings };
+      // 密钥和绑定必须来自同一份配置，且与合并后的请求路径相符。
+      const credentials = Object.hasOwn(data.settings, 'llmApiKey') ? data.settings : currentSettings;
+      merged.llmApiKey = LLMCredentials.keyFor(credentials);
+      merged.llmApiKeyScope = credentials.llmApiKeyScope;
+      updates.settings = LLMCredentials.clearUnbound(merged);
     }
     if (Object.prototype.hasOwnProperty.call(data, 'currentStock')) updates.currentStock = data.currentStock || null;
     if (data.chartLayout && typeof data.chartLayout === 'object' && !Array.isArray(data.chartLayout)) {

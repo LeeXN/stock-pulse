@@ -39,7 +39,7 @@ const LLM = {
   ],
 
   init(settings) {
-    this._settings = Object.assign({}, this._settings, settings || {});
+    this._settings = { ...settings };
   },
 
   listPresets() { return this._PRESETS.slice(); },
@@ -62,6 +62,8 @@ const LLM = {
    * @returns Promise<{content: string}>
    */
   async chat(opts) {
+    const apiKey = LLMCredentials.keyFor(this._settings);
+    if (!apiKey) throw new Error('请先在设置中为当前 AI 服务填写 API Key');
     const { system, user, messages: customMessages, images, model, temperature, maxTokens } = opts || {};
     const hasImages = images && images.length;
     const useModel = model ||
@@ -96,7 +98,7 @@ const LLM = {
       type: 'sp:llm-chat',
       payload: {
         baseUrl: this._settings.llmBaseUrl,
-        apiKey: this._settings.llmApiKey,
+        apiKey,
         model: useModel,
         messages,
         temperature,
@@ -115,11 +117,12 @@ const LLM = {
    * @returns {{ promise: Promise<{content, reasoning, usage, aborted}>, abort: Function }}
    */
   chatStream(opts, handlers = {}) {
+    const apiKey = LLMCredentials.keyFor(this._settings);
     const { system, user, messages: customMessages, model, temperature, maxTokens } = opts || {};
     const useModel = model || this._settings.llmModel;
-    if (!useModel) {
+    if (!apiKey || !useModel) {
       return {
-        promise: Promise.reject(new Error('未配置模型名')),
+        promise: Promise.reject(new Error(apiKey ? '未配置模型名' : '请先在设置中为当前 AI 服务填写 API Key')),
         abort: () => {}
       };
     }
@@ -199,7 +202,7 @@ const LLM = {
           type: 'start',
           payload: {
             baseUrl: this._settings.llmBaseUrl,
-            apiKey: this._settings.llmApiKey,
+            apiKey,
             model: useModel,
             messages,
             temperature,
@@ -226,7 +229,6 @@ const LLM = {
    * @param {string} [target] - 'watchlist'（只抽代码）或 'portfolio'（抽代码+买入价+数量）
    */
   async ocr(imageDataUrl, target) {
-    if (!this._settings.llmApiKey) throw new Error('请先在设置中配置 LLM API Key');
     if (!this._settings.llmVisionModel) {
       throw new Error('当前 LLM 预设未配置视觉模型，无法进行 OCR');
     }
